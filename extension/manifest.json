@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "PointTaker — Live Meeting Notes",
+  "version": "7.2",
+  "description": "Live Hindi+English meeting transcription via Colab GPU backend — captures all participants",
+
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "unlimitedStorage",
+    "tabs",
+    "tabCapture",
+    "offscreen"
+  ],
+
+  "host_permissions": [
+    "<all_urls>"
+  ],
+
+  "background": {
+    "service_worker": "background.js"
+  },
+
+  "action": {
+    "default_popup": "popup.html"
+  },
+
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js":      ["content.js"],
+      "css":     ["sidebar.css"],
+      "run_at":  "document_idle"
+    }
+  ],
+
+  "web_accessible_resources": [
+    {
+      "resources": ["content.js", "sidebar.css"],
+      "matches":   ["<all_urls>"]
+    }
+  ]
+}
