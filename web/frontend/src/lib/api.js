@@ -1,4 +1,20 @@
-const API_BASE = '/api'
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+
+async function readErrorMessage(res, fallback) {
+  const contentType = (res.headers.get('content-type') || '').toLowerCase()
+
+  try {
+    if (contentType.includes('application/json')) {
+      const body = await res.json()
+      return body?.detail || body?.message || fallback
+    }
+
+    const text = await res.text()
+    return text || fallback
+  } catch {
+    return fallback
+  }
+}
 
 export async function transcribeAudio(file, token) {
   const formData = new FormData()
@@ -11,8 +27,7 @@ export async function transcribeAudio(file, token) {
   })
 
   if (!res.ok) {
-    const err = await res.text()
-    throw new Error(err || 'Transcription failed')
+    throw new Error(await readErrorMessage(res, 'Transcription failed'))
   }
 
   return res.json()
@@ -29,8 +44,7 @@ export async function generateNotes(transcript, segments, token) {
   })
 
   if (!res.ok) {
-    const err = await res.text()
-    throw new Error(err || 'Notes generation failed')
+    throw new Error(await readErrorMessage(res, 'Notes generation failed'))
   }
 
   return res.json()
@@ -38,5 +52,8 @@ export async function generateNotes(transcript, segments, token) {
 
 export async function checkHealth() {
   const res = await fetch(`${API_BASE}/health`)
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Backend health check failed'))
+  }
   return res.json()
 }

@@ -1,54 +1,57 @@
-import { motion } from 'framer-motion'
+import { motion, AnimatePresence } from 'framer-motion'
 
-export default function Loader({ text = 'Processing...' }) {
+export default function Loader({ text = 'Loading...' }) {
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-white/80 backdrop-blur-sm"
-    >
-      <div className="flex flex-col items-center gap-6">
-        {/* Animated circles */}
-        <div className="relative w-20 h-20">
-          <motion.div
-            className="absolute inset-0 rounded-full border-4 border-blue-200"
-            animate={{ rotate: 360 }}
-            transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
-          />
-          <motion.div
-            className="absolute inset-2 rounded-full border-4 border-t-blue-600 border-r-transparent border-b-transparent border-l-transparent"
-            animate={{ rotate: -360 }}
-            transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
-          />
-          <motion.div
-            className="absolute inset-4 rounded-full border-4 border-t-transparent border-r-blue-400 border-b-transparent border-l-transparent"
-            animate={{ rotate: 360 }}
-            transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-          />
-        </div>
-
-        {/* Text */}
-        <motion.p
-          className="text-slate-600 font-medium text-lg"
-          animate={{ opacity: [0.5, 1, 0.5] }}
-          transition={{ duration: 2, repeat: Infinity }}
+    <AnimatePresence>
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 120,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: 'rgba(246, 249, 251, 0.78)',
+          backdropFilter: 'blur(6px)',
+          WebkitBackdropFilter: 'blur(6px)',
+        }}
+      >
+        <motion.div
+          initial={{ y: 8, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          style={{
+            minWidth: 260,
+            maxWidth: 360,
+            padding: '20px 24px',
+            borderRadius: 'var(--radius-lg)',
+            border: '1px solid var(--pt-slate-200)',
+            background: 'var(--surface-card)',
+            boxShadow: 'var(--shadow-md)',
+            textAlign: 'center',
+          }}
         >
-          {text}
-        </motion.p>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 7, marginBottom: 12 }}>
+            {[0, 1, 2].map((i) => (
+              <span
+                key={i}
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: i === 1 ? 'var(--pt-amber-400)' : 'var(--pt-slate-300)',
+                  animation: 'bounce-dot 1.2s ease-in-out infinite',
+                  animationDelay: `${i * 0.15}s`,
+                }}
+              />
+            ))}
+          </div>
 
-        {/* Bouncing dots */}
-        <div className="flex gap-2">
-          {[0, 1, 2].map(i => (
-            <motion.div
-              key={i}
-              className="w-3 h-3 rounded-full bg-blue-600"
-              animate={{ y: [0, -12, 0] }}
-              transition={{ duration: 0.6, repeat: Infinity, delay: i * 0.15 }}
-            />
-          ))}
-        </div>
-      </div>
-    </motion.div>
+          <p style={{ fontSize: 13, color: 'var(--pt-slate-600)', fontWeight: 600 }}>{text}</p>
+        </motion.div>
+      </motion.div>
+    </AnimatePresence>
   )
 }

@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { LogOut, Mic, LayoutDashboard, Video } from 'lucide-react'
 
@@ -11,57 +11,147 @@ export default function Navbar({ user }) {
   }
 
   return (
-    <nav className="bg-white border-b border-slate-200 sticky top-0 z-40">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Logo */}
-          <Link to="/dashboard" className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-blue-600 to-blue-700 flex items-center justify-center text-white font-extrabold text-sm shadow-md">
-              PT
-            </div>
-            <span className="font-bold text-lg text-slate-800 hidden sm:block">PointTaker</span>
+    <nav style={{
+      position: 'sticky',
+      top: 0,
+      zIndex: 50,
+      background: 'rgba(15, 20, 25, 0.92)',
+      backdropFilter: 'blur(20px) saturate(1.6)',
+      WebkitBackdropFilter: 'blur(20px) saturate(1.6)',
+      borderBottom: '1px solid rgba(143, 160, 176, 0.15)',
+      boxShadow: '0 2px 12px rgba(0, 0, 0, 0.3)',
+    }}>
+      <div style={{
+        maxWidth: 1200,
+        margin: '0 auto',
+        padding: '0 24px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        height: 64,
+      }}>
+        {/* Logo */}
+        <Link to="/dashboard" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{
+            width: 38,
+            height: 38,
+            background: 'var(--pt-slate-900)',
+            borderRadius: 10,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            position: 'relative',
+            overflow: 'hidden',
+          }}>
+            {/* amber accent line */}
+            <div style={{
+              position: 'absolute',
+              top: 0, left: 0, right: 0,
+              height: 3,
+              background: 'var(--pt-amber-400)',
+              borderRadius: '10px 10px 0 0',
+            }} />
+            <span style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: 14,
+              fontWeight: 700,
+              color: '#fff',
+              letterSpacing: '0.05em',
+            }}>PT</span>
+          </div>
+          <div>
+            <p style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 16, color: '#ffffff', lineHeight: 1.2 }}>
+              PointTaker
+            </p>
+            <p style={{ fontSize: 11, color: 'rgba(143, 160, 176, 0.8)', fontWeight: 400 }}>Meeting Intelligence</p>
+          </div>
+        </Link>
+
+        {/* Nav links */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <NavLink to="/dashboard" style={({ isActive }) => ({
+            display: 'flex', alignItems: 'center', gap: 6,
+            padding: '7px 14px',
+            borderRadius: 'var(--radius-md)',
+            fontSize: 13, fontWeight: 500,
+            textDecoration: 'none',
+            transition: 'all 0.15s',
+            background: isActive ? '#1a1a1a' : 'transparent',
+            color: isActive ? '#ffffff' : 'rgba(143, 160, 176, 0.7)',
+          })}>
+            <LayoutDashboard size={15} />
+            Dashboard
+          </NavLink>
+
+          <NavLink to="/bot" style={({ isActive }) => ({
+            display: 'flex', alignItems: 'center', gap: 6,
+            padding: '7px 14px',
+            borderRadius: 'var(--radius-md)',
+            fontSize: 13, fontWeight: 500,
+            textDecoration: 'none',
+            transition: 'all 0.15s',
+            background: isActive ? 'var(--pt-amber-500)' : 'transparent',
+            color: isActive ? '#000' : 'rgba(143, 160, 176, 0.7)',
+          })}>
+            <Video size={15} />
+            Live Bot
+          </NavLink>
+
+          <Link to="/upload" style={{
+            display: 'flex', alignItems: 'center', gap: 6,
+            padding: '8px 18px',
+            marginLeft: 8,
+            borderRadius: 'var(--radius-md)',
+            fontSize: 13, fontWeight: 600,
+            textDecoration: 'none',
+            background: 'var(--pt-amber-400)',
+            color: '#000000',
+            boxShadow: '0 4px 12px rgba(245, 166, 35, 0.3)',
+            transition: 'all 0.15s',
+          }}>
+            <Mic size={15} />
+            New Meeting
           </Link>
 
-          {/* Nav links */}
-          <div className="flex items-center gap-2 sm:gap-4">
-            <Link
-              to="/dashboard"
-              className="flex items-center gap-2 px-3 py-2 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition-all text-sm font-medium"
-            >
-              <LayoutDashboard size={18} />
-              <span className="hidden sm:inline">Dashboard</span>
-            </Link>
-            <Link
-              to="/bot"
-              className="flex items-center gap-2 px-3 py-2 rounded-lg text-slate-600 hover:text-green-600 hover:bg-green-50 transition-all text-sm font-medium"
-            >
-              <Video size={18} />
-              <span className="hidden sm:inline">Live Bot</span>
-            </Link>
-            <Link
-              to="/upload"
-              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-all text-sm font-semibold shadow-sm"
-            >
-              <Mic size={18} />
-              <span>New Meeting</span>
-            </Link>
-
-            {/* User */}
-            {user && (
-              <div className="flex items-center gap-3 ml-2 pl-4 border-l border-slate-200">
-                <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-bold text-sm">
-                  {(user.email || '?')[0].toUpperCase()}
-                </div>
-                <button
-                  onClick={handleLogout}
-                  className="p-2 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all"
-                  title="Logout"
-                >
-                  <LogOut size={18} />
-                </button>
+          {user && (
+            <div style={{
+              display: 'flex', alignItems: 'center', gap: 8,
+              marginLeft: 12,
+              paddingLeft: 12,
+              borderLeft: '1px solid rgba(143, 160, 176, 0.15)',
+            }}>
+              <div style={{
+                width: 34, height: 34,
+                borderRadius: '50%',
+                background: 'var(--pt-amber-400)',
+                border: '2px solid rgba(143, 160, 176, 0.3)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontWeight: 700, fontSize: 13,
+                color: '#000000',
+                fontFamily: 'var(--font-display)',
+              }}>
+                {(user.email || '?')[0].toUpperCase()}
               </div>
-            )}
-          </div>
+              <button
+                onClick={handleLogout}
+                title="Logout"
+                style={{
+                  padding: 7,
+                  background: 'transparent',
+                  border: 'none',
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  color: 'rgba(143, 160, 176, 0.6)',
+                  display: 'flex',
+                  transition: 'all 0.15s',
+                }}
+                onMouseEnter={e => { e.currentTarget.style.background = 'rgba(209, 58, 58, 0.2)'; e.currentTarget.style.color = '#ff6b6b'; }}
+                onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'rgba(143, 160, 176, 0.6)'; }}
+              >
+                <LogOut size={16} />
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </nav>

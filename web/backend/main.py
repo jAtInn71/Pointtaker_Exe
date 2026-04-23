@@ -3,7 +3,11 @@ PointTaker Web Backend — FastAPI
 Speech-to-text via Groq Whisper API + AI Notes via Groq Llama 3.3 70B
 """
 
-import os, json, re, tempfile, subprocess
+import json
+import os
+import re
+import subprocess
+import tempfile
 from fastapi import FastAPI, File, UploadFile, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -11,6 +15,7 @@ from pydantic import BaseModel
 from typing import List, Optional
 from dotenv import load_dotenv
 import httpx
+import logging
 
 load_dotenv()
 
@@ -18,10 +23,19 @@ GROQ_API_KEY  = os.getenv('GROQ_API_KEY', '')
 SUPABASE_URL  = os.getenv('SUPABASE_URL', '')
 SUPABASE_KEY  = os.getenv('SUPABASE_KEY', '')
 
+MAX_UPLOAD_SIZE = 500 * 1024 * 1024
+MIN_AUDIO_SIZE = 1000
+GROQ_WHISPER_SIZE_LIMIT = 25 * 1024 * 1024
+TRANSCRIBE_TIMEOUT_SEC = 120
+
+logger = logging.getLogger('pointtaker.web.backend')
+
+cors_origins = [o.strip() for o in os.getenv('CORS_ORIGINS', '*').split(',') if o.strip()]
+
 app = FastAPI(title='PointTaker Web API', version='1.0')
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=['*'],
+    allow_origins=cors_origins,
     allow_methods=['*'],
     allow_headers=['*'],
 )
@@ -31,8 +45,14 @@ app.add_middleware(
 async def health():
     return {
         'status': 'ok',
+        'app': 'pointtaker-web-api',
+        'version': '1.0',
         'groq': bool(GROQ_API_KEY),
         'supabase': bool(SUPABASE_URL),
+        'limits': {
+            'max_upload_size_mb': MAX_UPLOAD_SIZE // (1024 * 1024),
+            'max_whisper_size_mb': GROQ_WHISPER_SIZE_LIMIT // (1024 * 1024),
+        }
     }
 
 # ── Helper: extract auth token ────────────────────────────────
@@ -41,6 +61,19 @@ def get_token(request: Request) -> str:
     if auth.startswith('Bearer '):
         return auth[7:]
     return ''
+
+
+def infer_suffix(content_type: str) -> str:
+    ct = (content_type or '').lower()
+    if 'wav' in ct:
+        return '.wav'
+    if 'mp3' in ct:
+        return '.mp3'
+    if 'mp4' in ct or 'video' in ct:
+        return '.mp4'
+    if 'ogg' in ct:
+        return '.ogg'
+    return '.webm'
 
 # ============================================================
 #  TRANSCRIBE — Groq Whisper API
@@ -52,16 +85,13 @@ async def transcribe(request: Request, audio: UploadFile = File(...)):
         raise HTTPException(500, 'Groq API key not configured')
 
     content = await audio.read()
-    if len(content) < 1000:
+    if len(content) < MIN_AUDIO_SIZE:
         raise HTTPException(400, 'Audio file too small')
+    if len(content) > MAX_UPLOAD_SIZE:
+        raise HTTPException(413, 'Audio file too large (max 500MB)')
 
     # Save to temp file
-    suffix = '.webm'
-    ct = audio.content_type or ''
-    if 'wav' in ct: suffix = '.wav'
-    elif 'mp3' in ct: suffix = '.mp3'
-    elif 'mp4' in ct or 'video' in ct: suffix = '.mp4'
-    elif 'ogg' in ct: suffix = '.ogg'
+    suffix = infer_suffix(audio.content_type)
 
     tmp_in = None
     tmp_wav = None
@@ -80,13 +110,13 @@ async def transcribe(request: Request, audio: UploadFile = File(...)):
             ret = subprocess.run(
                 ['ffmpeg', '-y', '-i', tmp_in, '-vn',
                  '-ar', '16000', '-ac', '1', '-acodec', 'pcm_s16le', tmp_wav],
-                capture_output=True, timeout=120
+                capture_output=True, timeout=TRANSCRIBE_TIMEOUT_SEC
             )
         else:
             ret = subprocess.run(
                 ['ffmpeg', '-y', '-i', tmp_in,
                  '-ar', '16000', '-ac', '1', '-acodec', 'pcm_s16le', tmp_wav],
-                capture_output=True, timeout=120
+                capture_output=True, timeout=TRANSCRIBE_TIMEOUT_SEC
             )
 
         if ret.returncode != 0 or not os.path.exists(tmp_wav):
@@ -96,7 +126,7 @@ async def transcribe(request: Request, audio: UploadFile = File(...)):
 
         # Check file size — Groq limit is 25MB
         file_size = os.path.getsize(tmp_wav)
-        if file_size > 25 * 1024 * 1024:
+        if file_size > GROQ_WHISPER_SIZE_LIMIT:
             # Split into chunks and transcribe each
             segments = await transcribe_large_file(tmp_wav)
         else:
@@ -112,7 +142,10 @@ async def transcribe(request: Request, audio: UploadFile = File(...)):
             'status': 'ok',
         })
 
+    except subprocess.TimeoutExpired:
+        raise HTTPException(504, 'Audio processing timed out')
     except Exception as e:
+        logger.exception('Transcription failed')
         raise HTTPException(500, f'Transcription failed: {str(e)}')
     finally:
         for p in [tmp_in, tmp_wav]:
@@ -174,12 +207,15 @@ async def transcribe_large_file(file_path: str) -> list:
     try:
         # Split into 10-minute chunks
         chunk_pattern = os.path.join(chunk_dir, 'chunk_%03d.wav')
-        subprocess.run([
+        split_ret = subprocess.run([
             'ffmpeg', '-y', '-i', file_path,
             '-f', 'segment', '-segment_time', '600',
             '-ar', '16000', '-ac', '1', '-acodec', 'pcm_s16le',
             chunk_pattern
         ], capture_output=True, timeout=300)
+
+        if split_ret.returncode != 0:
+            raise Exception('Failed to split large audio file for transcription')
 
         # Transcribe each chunk
         chunk_files = sorted([
@@ -275,7 +311,11 @@ JSON format:
     if not match:
         raise HTTPException(500, 'Failed to parse AI response')
 
-    parsed = json.loads(match.group())
+    try:
+        parsed = json.loads(match.group())
+    except json.JSONDecodeError as e:
+        logger.warning('Failed to parse model JSON output: %s', e)
+        raise HTTPException(500, 'Failed to parse AI response as JSON')
 
     return JSONResponse({
         'summary': parsed.get('summary', []),

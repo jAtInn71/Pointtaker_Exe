@@ -1,16 +1,38 @@
-# React + Vite
+# PointTaker Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + Vite frontend for PointTaker.
 
-Currently, two official plugins are available:
+## Environment
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Copy `.env.example` to `.env` and set values:
 
-## React Compiler
+```
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_ANON_KEY=your_anon_key_here
+VITE_API_BASE_URL=/api
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Notes:
+- In local dev, `/api` uses the Vite proxy to `http://localhost:8001`.
+- In production, set `VITE_API_BASE_URL` to your backend URL, for example `https://api.yourdomain.com/api`.
 
-## Expanding the ESLint configuration
+## Run
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```
+npm install
+npm run dev
+```
+
+## Backend + DB setup
+
+1. Start backend from `web/backend` (FastAPI on `:8001`).
+2. Create Supabase table and policies by running SQL from `web/backend/sql/meetings_schema.sql`.
+3. Ensure backend `.env` has `GROQ_API_KEY` and `CORS_ORIGINS=http://localhost:5173`.
+
+## Feature flow
+
+- Upload page calls:
+	- `POST /api/transcribe`
+	- `POST /api/generate-notes`
+- Result is saved to Supabase `meetings` table.
+- Dashboard and Meeting Detail read records scoped to current authenticated user.

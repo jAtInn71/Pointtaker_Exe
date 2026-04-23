@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { motion } from 'framer-motion'
+import { motion, AnimatePresence } from 'framer-motion'
 import Navbar from '../components/Navbar'
+import Footer from '../components/Footer'
 import {
   Clock, FileText, Download, Trash2, CheckSquare,
-  Users, Calendar, Tag, TrendingUp, Lightbulb, ArrowLeft
+  Users, Calendar, Tag, TrendingUp, Lightbulb, ArrowLeft,
 } from 'lucide-react'
 
 export default function MeetingDetail({ user }) {
@@ -15,15 +16,14 @@ export default function MeetingDetail({ user }) {
   const [activeTab, setActiveTab] = useState('transcript')
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    fetchMeeting()
-  }, [id])
+  useEffect(() => { fetchMeeting() }, [id, user.id])
 
   const fetchMeeting = async () => {
     const { data, error } = await supabase
       .from('meetings')
       .select('*')
       .eq('id', id)
+      .eq('user_id', user.id)
       .single()
 
     if (!error && data) setMeeting(data)
@@ -32,48 +32,36 @@ export default function MeetingDetail({ user }) {
 
   const deleteMeeting = async () => {
     if (!confirm('Delete this meeting permanently?')) return
-    await supabase.from('meetings').delete().eq('id', id)
-    navigate('/dashboard')
+    const { error } = await supabase
+      .from('meetings')
+      .delete()
+      .eq('id', id)
+      .eq('user_id', user.id)
+
+    if (!error) navigate('/dashboard')
   }
 
   const downloadMarkdown = () => {
     const n = meeting.notes || {}
     const segments = meeting.transcript || []
-
     const transcriptLines = segments.map(s => {
       const mm = Math.floor((s.start || 0) / 60)
       const ss = Math.floor((s.start || 0) % 60)
       return `[${mm}:${String(ss).padStart(2, '0')}] ${s.text}`
     }).join('\n')
-
-    const summaryLines = (n.summary || []).map(s => `- ${s}`).join('\n')
-
     const md = [
       `# ${meeting.title}`,
       `**Date:** ${new Date(meeting.created_at).toLocaleString()}`,
       `**Words:** ${meeting.word_count || 0}`,
-      '',
-      '## Summary',
-      summaryLines || 'No summary',
-      '',
-      '## Action Items',
+      '', '## Summary',
+      (n.summary || []).map(s => `- ${s}`).join('\n') || 'No summary',
+      '', '## Action Items',
       ...(n.action_items || []).map(a => `- [ ] ${a}`),
-      '',
-      '## Keywords',
-      (n.keywords || []).join(', ') || 'None',
-      '',
-      '## People Mentioned',
-      (n.people_mentioned || []).join(', ') || 'None',
-      '',
-      '## Decisions',
-      ...(n.decisions || []).map(d => `- ${d}`),
-      '',
-      '## Full Transcript',
-      '```',
-      transcriptLines || 'No transcript',
-      '```',
+      '', '## Keywords', (n.keywords || []).join(', ') || 'None',
+      '', '## People Mentioned', (n.people_mentioned || []).join(', ') || 'None',
+      '', '## Decisions', ...(n.decisions || []).map(d => `- ${d}`),
+      '', '## Full Transcript', '```', transcriptLines || 'No transcript', '```',
     ].join('\n')
-
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }))
     a.download = `${meeting.title || 'meeting'}.md`
@@ -81,205 +69,237 @@ export default function MeetingDetail({ user }) {
     URL.revokeObjectURL(a.href)
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-50">
-        <Navbar user={user} />
-        <div className="flex items-center justify-center py-20 text-slate-400">Loading...</div>
+  if (loading || !meeting) return (
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <Navbar user={user} />
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--pt-slate-400)', fontSize: 14 }}>
+        {loading ? 'Loading meeting…' : 'Meeting not found'}
       </div>
-    )
-  }
-
-  if (!meeting) {
-    return (
-      <div className="min-h-screen bg-slate-50">
-        <Navbar user={user} />
-        <div className="flex items-center justify-center py-20 text-slate-400">Meeting not found</div>
-      </div>
-    )
-  }
+      <Footer />
+    </div>
+  )
 
   const notes = meeting.notes || {}
   const segments = meeting.transcript || []
-
   const tabs = [
     { id: 'transcript', label: 'Transcript', icon: FileText },
     { id: 'notes', label: 'AI Notes', icon: Lightbulb },
   ]
 
+  const statusStyle = {
+    completed: { background: 'var(--pt-emerald-100)', color: 'var(--pt-emerald-700)' },
+    failed:    { background: 'var(--pt-rose-100)', color: 'var(--pt-rose-600)' },
+  }[meeting.status] || { background: 'var(--pt-amber-100)', color: 'var(--pt-amber-600)' }
+
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       <Navbar user={user} />
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Back + Header */}
-        <button
-          onClick={() => navigate('/dashboard')}
-          className="flex items-center gap-1 text-sm text-slate-500 hover:text-blue-600 mb-4 transition-colors"
-        >
-          <ArrowLeft size={16} /> Back to Dashboard
-        </button>
+      <main style={{ flex: 1, maxWidth: 1100, margin: '0 auto', width: '100%', padding: '32px 24px' }}>
+        <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}>
 
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div>
-              <h1 className="text-2xl font-bold text-slate-800">{meeting.title}</h1>
-              <div className="flex items-center gap-4 mt-2 text-sm text-slate-500">
-                <span>{new Date(meeting.created_at).toLocaleDateString()}</span>
-                <span className="flex items-center gap-1"><Clock size={14} /> {meeting.word_count || 0} words</span>
-                <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                  meeting.status === 'completed' ? 'bg-green-50 text-green-700' : 'bg-yellow-50 text-yellow-700'
-                }`}>
-                  {meeting.status}
-                </span>
+          {/* Back */}
+          <button onClick={() => navigate('/dashboard')}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none',
+              cursor: 'pointer', fontSize: 13, color: 'var(--pt-slate-400)', marginBottom: 20,
+              transition: 'color 0.15s', padding: 0,
+            }}
+            onMouseEnter={e => e.currentTarget.style.color = 'var(--pt-amber-600)'}
+            onMouseLeave={e => e.currentTarget.style.color = 'var(--pt-slate-400)'}
+          >
+            <ArrowLeft size={15} /> Back to Dashboard
+          </button>
+
+          {/* Header card */}
+          <div className="pt-card" style={{ padding: '28px 32px', marginBottom: 24, position: 'relative', overflow: 'hidden' }}>
+            {/* Accent bar */}
+            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: 'var(--pt-amber-400)' }} />
+
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap' }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+                  <span className="pt-status" style={statusStyle}>{meeting.status}</span>
+                  <span style={{ fontSize: 12, color: 'var(--pt-slate-400)' }}>
+                    {new Date(meeting.created_at).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                  </span>
+                  {meeting.word_count && (
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--pt-slate-400)' }}>
+                      <Clock size={12} /> {meeting.word_count.toLocaleString()} words
+                    </span>
+                  )}
+                </div>
+                <h1 style={{
+                  fontFamily: 'var(--font-display)', fontSize: 28, fontWeight: 700,
+                  color: 'var(--pt-slate-900)', lineHeight: 1.2,
+                }}>{meeting.title}</h1>
               </div>
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={downloadMarkdown}
-                className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 transition-all"
-              >
-                <Download size={16} /> Download
-              </button>
-              <button
-                onClick={deleteMeeting}
-                className="flex items-center gap-2 px-4 py-2 bg-white border border-red-200 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 transition-all"
-              >
-                <Trash2 size={16} /> Delete
-              </button>
+
+              <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                <button onClick={downloadMarkdown} className="pt-btn-secondary" style={{ fontSize: 13 }}>
+                  <Download size={14} /> Download .md
+                </button>
+                <button onClick={deleteMeeting} className="pt-btn-danger" style={{ fontSize: 13 }}>
+                  <Trash2 size={14} /> Delete
+                </button>
+              </div>
             </div>
           </div>
 
           {/* Tabs */}
-          <div className="flex gap-1 mb-6 bg-white rounded-xl p-1 border border-slate-200 w-fit">
+          <div style={{
+            display: 'flex', gap: 4,
+            background: 'var(--surface-card)',
+            border: '1px solid var(--pt-slate-200)',
+            borderRadius: 'var(--radius-md)',
+            padding: 4,
+            marginBottom: 20,
+            width: 'fit-content',
+          }}>
             {tabs.map(tab => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all ${
-                  activeTab === tab.id
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700 hover:bg-slate-50'
-                }`}
+              <button key={tab.id} onClick={() => setActiveTab(tab.id)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 7,
+                  padding: '8px 18px', borderRadius: 10, border: 'none', cursor: 'pointer',
+                  fontSize: 13, fontWeight: 600, transition: 'all 0.15s',
+                  background: activeTab === tab.id ? 'var(--pt-slate-900)' : 'transparent',
+                  color: activeTab === tab.id ? '#fff' : 'var(--pt-slate-500)',
+                }}
               >
-                <tab.icon size={16} />
-                {tab.label}
+                <tab.icon size={14} /> {tab.label}
               </button>
             ))}
           </div>
 
-          {/* Transcript Tab */}
-          {activeTab === 'transcript' && (
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 max-h-[600px] overflow-y-auto">
-              {segments.length === 0 ? (
-                <p className="text-slate-400 text-center py-10">No transcript available</p>
-              ) : (
-                <div className="space-y-3">
-                  {segments.map((seg, i) => {
-                    const mm = Math.floor((seg.start || 0) / 60)
-                    const ss = Math.floor((seg.start || 0) % 60)
-                    return (
-                      <motion.div
-                        key={i}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ delay: i * 0.02 }}
-                        className="flex gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors"
-                      >
-                        <span className="text-xs text-slate-400 font-mono flex-shrink-0 pt-0.5 w-12">
-                          {mm}:{String(ss).padStart(2, '0')}
-                        </span>
-                        <p className="text-sm text-slate-700 leading-relaxed">{seg.text}</p>
-                      </motion.div>
-                    )
-                  })}
+          {/* Transcript */}
+          <AnimatePresence mode="wait">
+            {activeTab === 'transcript' && (
+              <motion.div key="transcript" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                <div className="pt-card pt-scroll"
+                  style={{ maxHeight: 580, overflowY: 'auto', padding: '20px 24px' }}>
+                  {segments.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--pt-slate-400)', fontSize: 14 }}>
+                      No transcript available
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {segments.map((seg, i) => {
+                        const mm = Math.floor((seg.start || 0) / 60)
+                        const ss = Math.floor((seg.start || 0) % 60)
+                        return (
+                          <motion.div key={i}
+                            initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                            transition={{ delay: i * 0.01 }}
+                            style={{
+                              display: 'flex', gap: 14,
+                              padding: '8px 12px', borderRadius: 10,
+                              transition: 'background 0.12s',
+                            }}
+                            onMouseEnter={e => e.currentTarget.style.background = 'var(--pt-slate-50)'}
+                            onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                          >
+                            <span style={{
+                              fontFamily: 'var(--font-mono)', fontSize: 11,
+                              color: 'var(--pt-amber-500)', flexShrink: 0, paddingTop: 3, minWidth: 36,
+                            }}>
+                              {mm}:{String(ss).padStart(2, '0')}
+                            </span>
+                            <p style={{ fontSize: 14, color: 'var(--pt-slate-700)', lineHeight: 1.7 }}>{seg.text}</p>
+                          </motion.div>
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          )}
+              </motion.div>
+            )}
 
-          {/* Notes Tab */}
-          {activeTab === 'notes' && (
-            <div className="space-y-4">
-              {/* Summary */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-6">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-blue-600 uppercase tracking-wide mb-4">
-                  <TrendingUp size={16} /> Summary
-                </h3>
-                {(notes.summary || []).length > 0 ? (
-                  <ul className="space-y-2">
-                    {notes.summary.map((s, i) => (
-                      <li key={i} className="flex gap-3 text-sm text-slate-700">
-                        <span className="text-blue-500 font-bold mt-0.5">&#8226;</span>
-                        <span>{s}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : <p className="text-slate-400 text-sm">No summary available</p>}
-              </div>
+            {activeTab === 'notes' && (
+              <motion.div key="notes" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
 
-              {/* Action Items */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-6">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-green-600 uppercase tracking-wide mb-4">
-                  <CheckSquare size={16} /> Action Items ({(notes.action_items || []).length})
-                </h3>
-                {(notes.action_items || []).length > 0 ? (
-                  <ul className="space-y-2">
-                    {notes.action_items.map((a, i) => (
-                      <li key={i} className="flex items-start gap-3 text-sm text-slate-700">
-                        <input type="checkbox" className="mt-1 rounded border-slate-300" />
-                        <span>{a}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : <p className="text-slate-400 text-sm">No action items detected</p>}
-              </div>
+                  {/* Summary */}
+                  <div className="pt-card" style={{ padding: '22px 24px' }}>
+                    <p style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--pt-amber-600)', marginBottom: 16 }}>
+                      <TrendingUp size={13} /> Summary
+                    </p>
+                    {(notes.summary || []).length > 0 ? (
+                      <ul style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {notes.summary.map((s, i) => (
+                          <li key={i} style={{ display: 'flex', gap: 10, fontSize: 14, color: 'var(--pt-slate-700)', lineHeight: 1.6 }}>
+                            <span style={{ color: 'var(--pt-amber-400)', flexShrink: 0, marginTop: 2 }}>◆</span> {s}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p style={{ fontSize: 13, color: 'var(--pt-slate-400)' }}>No summary available</p>}
+                  </div>
 
-              {/* Keywords + People + Decisions row */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-white rounded-2xl border border-slate-200 p-5">
-                  <h3 className="flex items-center gap-2 text-xs font-bold text-purple-600 uppercase tracking-wide mb-3">
-                    <Tag size={14} /> Keywords
-                  </h3>
-                  <div className="flex flex-wrap gap-2">
-                    {(notes.keywords || []).map((k, i) => (
-                      <span key={i} className="px-3 py-1 bg-purple-50 text-purple-700 rounded-full text-xs font-medium">{k}</span>
+                  {/* Actions */}
+                  <div className="pt-card" style={{ padding: '22px 24px' }}>
+                    <p style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--pt-emerald-700)', marginBottom: 16 }}>
+                      <CheckSquare size={13} /> Action Items ({(notes.action_items || []).length})
+                    </p>
+                    {(notes.action_items || []).length > 0 ? (
+                      <ul style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {notes.action_items.map((a, i) => (
+                          <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 14, color: 'var(--pt-slate-700)' }}>
+                            <input type="checkbox" style={{ marginTop: 3, accentColor: 'var(--pt-emerald-600)' }} />
+                            {a}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p style={{ fontSize: 13, color: 'var(--pt-slate-400)' }}>No action items detected</p>}
+                  </div>
+
+                  {/* 3-col metadata */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
+                    {[
+                      { icon: Tag, label: 'Keywords', color: 'var(--pt-amber-500)', content: notes.keywords },
+                      { icon: Users, label: 'People', color: 'var(--pt-slate-500)', content: notes.people_mentioned },
+                      { icon: Calendar, label: 'Dates', color: 'var(--pt-slate-400)', content: notes.dates_deadlines },
+                    ].map(({ icon: Icon, label, color, content }) => (
+                      <div key={label} className="pt-card" style={{ padding: '18px 20px' }}>
+                        <p style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color, marginBottom: 12 }}>
+                          <Icon size={12} /> {label}
+                        </p>
+                        {(content || []).length > 0 ? (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {content.map((k, i) => (
+                              <span key={i} style={{
+                                padding: '3px 10px', borderRadius: 'var(--radius-full)',
+                                background: 'var(--pt-slate-100)',
+                                fontSize: 11, fontWeight: 600, color: 'var(--pt-slate-600)',
+                              }}>{k}</span>
+                            ))}
+                          </div>
+                        ) : <p style={{ fontSize: 12, color: 'var(--pt-slate-400)' }}>None detected</p>}
+                      </div>
                     ))}
                   </div>
-                </div>
 
-                <div className="bg-white rounded-2xl border border-slate-200 p-5">
-                  <h3 className="flex items-center gap-2 text-xs font-bold text-amber-600 uppercase tracking-wide mb-3">
-                    <Users size={14} /> People
-                  </h3>
-                  <p className="text-sm text-slate-700">{(notes.people_mentioned || []).join(', ') || 'None detected'}</p>
+                  {/* Decisions */}
+                  {(notes.decisions || []).length > 0 && (
+                    <div className="pt-card" style={{ padding: '22px 24px' }}>
+                      <p style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--pt-slate-500)', marginBottom: 16 }}>
+                        <Lightbulb size={13} /> Decisions
+                      </p>
+                      <ul style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {notes.decisions.map((d, i) => (
+                          <li key={i} style={{ fontSize: 14, color: 'var(--pt-slate-700)', paddingLeft: 14, borderLeft: '2px solid var(--pt-amber-300)', lineHeight: 1.6 }}>
+                            {d}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
-
-                <div className="bg-white rounded-2xl border border-slate-200 p-5">
-                  <h3 className="flex items-center gap-2 text-xs font-bold text-teal-600 uppercase tracking-wide mb-3">
-                    <Calendar size={14} /> Dates
-                  </h3>
-                  <p className="text-sm text-slate-700">{(notes.dates_deadlines || []).join(', ') || 'None detected'}</p>
-                </div>
-              </div>
-
-              {/* Decisions */}
-              {(notes.decisions || []).length > 0 && (
-                <div className="bg-white rounded-2xl border border-slate-200 p-6">
-                  <h3 className="flex items-center gap-2 text-sm font-bold text-indigo-600 uppercase tracking-wide mb-4">
-                    <Lightbulb size={16} /> Decisions
-                  </h3>
-                  <ul className="space-y-2">
-                    {notes.decisions.map((d, i) => (
-                      <li key={i} className="text-sm text-slate-700">- {d}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </motion.div>
-      </div>
+      </main>
+
+      <Footer />
     </div>
   )
 }
